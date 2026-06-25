@@ -33,11 +33,16 @@ CREATE TABLE IF NOT EXISTS inventory (
 
 -- Claim-once is enforced structurally: (reward_id, player_id) is the PRIMARY KEY,
 -- so a second claim by the same player simply violates the PK and is deduplicated.
+-- We also store the first response so a retried claim REPLAYS it byte-for-byte
+-- (same guarantee the idempotency_keys table gives credit/purchase). This means
+-- claim is exactly-once even WITHOUT a client Idempotency-Key header.
 CREATE TABLE IF NOT EXISTS claimed_rewards (
-    reward_id   VARCHAR(128) NOT NULL,
-    player_id   VARCHAR(64)  NOT NULL,
-    idem_key    VARCHAR(255) NOT NULL,
-    claimed_at  TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    reward_id       VARCHAR(128) NOT NULL,
+    player_id       VARCHAR(64)  NOT NULL,
+    idem_key        VARCHAR(255) NOT NULL,
+    response_status INT          NOT NULL,
+    response_body   MEDIUMTEXT   NOT NULL,
+    claimed_at      TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (reward_id, player_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
