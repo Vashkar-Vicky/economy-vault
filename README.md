@@ -91,8 +91,19 @@ What the tests assert:
 | Env var | Default | Meaning |
 |---|---|---|
 | `ECONOMY_DSN` | `coin:coinpw@tcp(127.0.0.1:3306)/coinkeep?parseTime=true` | MySQL DSN (set to `db:3306` in compose) |
-| `ECONOMY_ADDR` | `:8080` | listen address |
+| `ECONOMY_ADDR` | `:8080` | listen address (falls back to `:$PORT` if set, for PaaS hosts) |
 | `ECONOMY_REWARD_AMOUNT` | `100` | coins granted by a reward claim |
+| `ECONOMY_CORS_ORIGINS` | `*` | comma-separated allowed browser origins; set to your frontend URL to lock it down |
+
+## Web console (bonus)
+
+A separate, optional browser UI lives in its own repo (**economy-vault-ui**, Vite +
+vanilla JS). It calls this API cross-origin using `VITE_API_BASE_URL` and renders a
+live wallet with credit/purchase/claim actions and a visible idempotency-replay
+indicator. To allow it, set `ECONOMY_CORS_ORIGINS` to the UI's origin (or leave the
+`*` default for a demo). The UI is an extra — it is **not** part of the graded
+correctness core, and the API has **no authentication** (anyone with the link can
+mutate wallets), which is acceptable only for a demo.
 
 ## Docs
 

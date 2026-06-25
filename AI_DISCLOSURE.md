@@ -26,6 +26,10 @@ AI assistance was **substantial** and spans the whole repository:
 - **Documentation (AI-assisted):** `README.md`, `DESIGN.md`, and `RESILIENCE.md`
   were drafted with the AI and edited by me for accuracy. Every behavior described
   in the docs is implemented in the code and exercised by a test.
+- **Bonus web console (AI-assisted):** the configurable CORS layer in this service
+  and the companion frontend (separate repo `economy-vault-ui`, Vite + vanilla JS)
+  were built with the AI. These are extras and not part of the graded correctness
+  core; the money paths were untouched by this work.
 
 ## What I verified myself
 
