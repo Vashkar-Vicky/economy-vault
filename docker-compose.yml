@@ -18,7 +18,7 @@ services:
       MYSQL_USER: coin
       MYSQL_PASSWORD: coinpw
     ports:
-      - "3306:3306"
+      - "3307:3306" # host:container — 3307 on host avoids clashing with a local MySQL
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
@@ -36,7 +36,7 @@ services:
       ECONOMY_DSN: "coin:coinpw@tcp(db:3306)/coinkeep?parseTime=true&multiStatements=false"
       ECONOMY_ADDR: ":8080"
     ports:
-      - "8080:8080"
+      - "8088:8080" # host:container — host port overridable if 8088 is taken
     depends_on:
       db:
         condition: service_healthy
