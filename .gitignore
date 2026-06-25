@@ -1,0 +1,18 @@
+# Build output
+/bin/
+/coinkeep
+*.test
+
+# Local env / secrets
+.env
+*.local
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Go
+*.out
+coverage.txt
+/server

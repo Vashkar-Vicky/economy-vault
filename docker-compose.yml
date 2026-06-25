@@ -1,0 +1,46 @@
+# Local stack for the economy service.
+#
+# Durability note: the MySQL data directory lives on a NAMED VOLUME (db_data),
+# so a `kill -9` / container restart does NOT wipe state. InnoDB crash recovery
+# replays the redo log on startup; every COMMITted transaction survives.
+services:
+  db:
+    image: mysql:8.0
+    # innodb_flush_log_at_trx_commit=1  -> fsync the redo log on every commit (full durability).
+    # innodb_doublewrite=ON             -> protect against torn pages on crash.
+    command:
+      - --innodb_flush_log_at_trx_commit=1
+      - --innodb_doublewrite=ON
+      - --innodb_flush_method=fsync
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpw        # dev only — do not use in production
+      MYSQL_DATABASE: coinkeep
+      MYSQL_USER: coin
+      MYSQL_PASSWORD: coinpw
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpw"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  app:
+    build: .
+    environment:
+      # parseTime + interpolateParams keep things predictable; the app also retries
+      # the connection on boot so it tolerates the DB not being ready yet.
+      ECONOMY_DSN: "coin:coinpw@tcp(db:3306)/coinkeep?parseTime=true&multiStatements=false"
+      ECONOMY_ADDR: ":8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db_data:
