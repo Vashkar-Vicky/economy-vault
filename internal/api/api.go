@@ -15,21 +15,35 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
 
 	"github.com/vashkar-vicky/coinkeep/internal/store"
 )
 
 type Server struct {
-	st *store.Store
+	st          *store.Store
+	corsOrigins []string
 }
 
-func NewServer(st *store.Store) *Server { return &Server{st: st} }
+func NewServer(st *store.Store, corsOrigins []string) *Server {
+	return &Server{st: st, corsOrigins: corsOrigins}
+}
 
-// Routes wires the mandated contract on a chi router. Recoverer turns any panic
-// (e.g. a pathological request) into a 500 instead of crashing the process —
-// part of the input-safety guarantee.
+// Routes wires the mandated contract on a chi router. CORS lets a separately
+// deployed browser frontend call the API (origins from ECONOMY_CORS_ORIGINS;
+// the custom Idempotency-Key request header is allowed and Idempotent-Replay is
+// exposed so the UI can show replays). Recoverer turns any panic on a
+// pathological request into a 500 instead of crashing the process.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   s.corsOrigins,
+		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodOptions},
+		AllowedHeaders:   []string{"Content-Type", "Idempotency-Key"},
+		ExposedHeaders:   []string{"Idempotent-Replay"},
+		AllowCredentials: false,
+		MaxAge:           300,
+	}))
 	r.Use(middleware.Recoverer)
 
 	r.Post("/v1/wallets/{playerId}/credit", s.handleCredit)

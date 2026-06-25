@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,8 +21,9 @@ import (
 
 func main() {
 	dsn := env("ECONOMY_DSN", "coin:coinpw@tcp(127.0.0.1:3306)/coinkeep?parseTime=true")
-	addr := env("ECONOMY_ADDR", ":8080")
+	addr := listenAddr()
 	rewardAmount := envInt("ECONOMY_REWARD_AMOUNT", 100)
+	corsOrigins := splitCSV(env("ECONOMY_CORS_ORIGINS", "*"))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -38,7 +40,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.NewServer(st).Routes(),
+		Handler:           api.NewServer(st, corsOrigins).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -54,6 +56,30 @@ func main() {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutCtx)
+}
+
+// listenAddr resolves the bind address: ECONOMY_ADDR wins, else :$PORT (set by
+// many PaaS hosts), else :8080.
+func listenAddr() string {
+	if v := os.Getenv("ECONOMY_ADDR"); v != "" {
+		return v
+	}
+	if p := os.Getenv("PORT"); p != "" {
+		return ":" + p
+	}
+	return ":8080"
+}
+
+// splitCSV turns "a, b ,c" into ["a","b","c"], dropping blanks.
+func splitCSV(s string) []string {
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func env(key, def string) string {
