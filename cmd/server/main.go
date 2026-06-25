@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 
 	"github.com/vashkar-vicky/coinkeep/internal/api"
 	"github.com/vashkar-vicky/coinkeep/internal/store"
 )
 
 func main() {
-	dsn := env("ECONOMY_DSN", "coin:coinpw@tcp(127.0.0.1:3306)/coinkeep?parseTime=true")
+	dsn := resolveDSN()
 	addr := listenAddr()
 	rewardAmount := envInt("ECONOMY_REWARD_AMOUNT", 100)
 	corsOrigins := splitCSV(env("ECONOMY_CORS_ORIGINS", "*"))
@@ -56,6 +56,24 @@ func main() {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutCtx)
+}
+
+// resolveDSN builds the MySQL DSN. A full ECONOMY_DSN wins if set (e.g. a managed
+// DB connection string); otherwise it is assembled from discrete env vars. Using
+// the driver's Config builder ensures passwords with special characters are
+// escaped correctly.
+func resolveDSN() string {
+	if v := os.Getenv("ECONOMY_DSN"); v != "" {
+		return v
+	}
+	cfg := mysql.NewConfig()
+	cfg.Net = "tcp"
+	cfg.Addr = env("ECONOMY_DB_HOST", "127.0.0.1") + ":" + env("ECONOMY_DB_PORT", "3306")
+	cfg.User = env("ECONOMY_DB_USER", "coin")
+	cfg.Passwd = env("ECONOMY_DB_PASSWORD", "coinpw")
+	cfg.DBName = env("ECONOMY_DB_NAME", "coinkeep")
+	cfg.ParseTime = true
+	return cfg.FormatDSN()
 }
 
 // listenAddr resolves the bind address: ECONOMY_ADDR wins, else :$PORT (set by

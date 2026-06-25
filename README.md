@@ -88,12 +88,24 @@ What the tests assert:
 
 ## Configuration
 
+The app assembles its MySQL DSN from discrete env vars (so host/user/password/name
+are all configurable), or you can supply a full `ECONOMY_DSN` which takes precedence.
+
 | Env var | Default | Meaning |
 |---|---|---|
-| `ECONOMY_DSN` | `coin:coinpw@tcp(127.0.0.1:3306)/coinkeep?parseTime=true` | MySQL DSN (set to `db:3306` in compose) |
+| `ECONOMY_DB_HOST` | `127.0.0.1` (`db` in compose) | MySQL host |
+| `ECONOMY_DB_PORT` | `3306` | MySQL port |
+| `ECONOMY_DB_USER` | `coin` | MySQL user |
+| `ECONOMY_DB_PASSWORD` | `coinpw` | MySQL password |
+| `ECONOMY_DB_NAME` | `coinkeep` | database name |
+| `ECONOMY_DSN` | — | full DSN; **overrides** the discrete vars above (e.g. a managed DB) |
 | `ECONOMY_ADDR` | `:8080` | listen address (falls back to `:$PORT` if set, for PaaS hosts) |
 | `ECONOMY_REWARD_AMOUNT` | `100` | coins granted by a reward claim |
 | `ECONOMY_CORS_ORIGINS` | `*` | comma-separated allowed browser origins; set to your frontend URL to lock it down |
+
+For `docker compose`, the MySQL container and the app read the same credentials from
+`DB_USER` / `DB_PASSWORD` / `DB_NAME` / `MYSQL_ROOT_PASSWORD` (see `.env.example`);
+copy it to `.env` to override the dev defaults.
 
 ## Web console (bonus)
 
