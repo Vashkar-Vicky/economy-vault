@@ -9,8 +9,12 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/vashkar-vicky/coinkeep/internal/store"
 )
@@ -21,22 +25,26 @@ type Server struct {
 
 func NewServer(st *store.Store) *Server { return &Server{st: st} }
 
-// Routes wires the mandated contract using net/http's method+pattern router.
+// Routes wires the mandated contract on a chi router. Recoverer turns any panic
+// (e.g. a pathological request) into a 500 instead of crashing the process —
+// part of the input-safety guarantee.
 func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/wallets/{playerId}/credit", s.handleCredit)
-	mux.HandleFunc("POST /v1/wallets/{playerId}/purchase", s.handlePurchase)
-	mux.HandleFunc("POST /v1/rewards/{rewardId}/claim", s.handleClaim)
-	mux.HandleFunc("GET /v1/wallets/{playerId}", s.handleGetWallet)
-	mux.HandleFunc("GET /healthz", s.handleHealth)
-	return mux
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+
+	r.Post("/v1/wallets/{playerId}/credit", s.handleCredit)
+	r.Post("/v1/wallets/{playerId}/purchase", s.handlePurchase)
+	r.Post("/v1/rewards/{rewardId}/claim", s.handleClaim)
+	r.Get("/v1/wallets/{playerId}", s.handleGetWallet)
+	r.Get("/healthz", s.handleHealth)
+	return r
 }
 
 func (s *Server) handleCredit(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	playerID := r.PathValue("playerId")
+	playerID := chi.URLParam(r, "playerId")
 	if err := validateID("playerId", playerID, maxPlayerLen); err != nil {
 		writeBadRequest(w, err)
 		return
@@ -76,7 +84,7 @@ func (s *Server) handlePurchase(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	playerID := r.PathValue("playerId")
+	playerID := chi.URLParam(r, "playerId")
 	if err := validateID("playerId", playerID, maxPlayerLen); err != nil {
 		writeBadRequest(w, err)
 		return
@@ -116,7 +124,7 @@ func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	rewardID := r.PathValue("rewardId")
+	rewardID := chi.URLParam(r, "rewardId")
 	if err := validateID("rewardId", rewardID, maxIDLen); err != nil {
 		writeBadRequest(w, err)
 		return
@@ -148,7 +156,7 @@ func (s *Server) handleGetWallet(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	playerID := r.PathValue("playerId")
+	playerID := chi.URLParam(r, "playerId")
 	if err := validateID("playerId", playerID, maxPlayerLen); err != nil {
 		writeBadRequest(w, err)
 		return
@@ -219,9 +227,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, code, msg string, fields map[string]any) {
 	out := map[string]any{"error": code, "message": msg}
-	for k, v := range fields {
-		out[k] = v
-	}
+	maps.Copy(out, fields)
 	writeJSON(w, status, out)
 }
 

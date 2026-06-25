@@ -5,13 +5,13 @@
 Three thin layers, one authoritative store:
 
 ```
-HTTP (net/http)  ──►  store (database/sql)  ──►  MySQL 8 / InnoDB
- validate at         one transaction per          ACID + row locks
- the boundary        mutation; ledger + dedup      + crash recovery
+HTTP (chi router)  ──►  store (database/sql)  ──►  MySQL 8 / InnoDB
+ validate at           one transaction per          ACID + row locks
+ the boundary          mutation; ledger + dedup      + crash recovery
 ```
 
-- `internal/api` — routing, strict input validation, error rendering. It owns no
-  state and makes no money decisions.
+- `internal/api` — chi routing (+ panic-recovery middleware), strict input
+  validation, error rendering. It owns no state and makes no money decisions.
 - `internal/store` — every mutation (`Credit`, `Purchase`, `Claim`) runs in a
   single transaction that applies the effect, writes an audit ledger row, and
   records the idempotency result **together**.

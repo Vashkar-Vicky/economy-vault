@@ -5,7 +5,7 @@ spends it in a shop, and claims one-time rewards. It is built so it **never lose
 or duplicates** a player's money or items — even under retries, concurrency, and a
 hard `kill -9`.
 
-- **Language/runtime:** Go (standard `net/http` + `database/sql`, minimal deps)
+- **Language/runtime:** Go (chi router + `database/sql`, minimal deps)
 - **Datastore:** MySQL 8 / InnoDB (ACID, row locking, crash recovery)
 - **Exactly-once:** client-supplied `Idempotency-Key`, deduplicated in the same
   transaction as the effect (see [DESIGN.md](DESIGN.md))
