@@ -1,0 +1,103 @@
+# coinkeep — durable game-economy service
+
+A small wallet/economy service that sits behind a game: a player earns currency,
+spends it in a shop, and claims one-time rewards. It is built so it **never loses
+or duplicates** a player's money or items — even under retries, concurrency, and a
+hard `kill -9`.
+
+- **Language/runtime:** Go (standard `net/http` + `database/sql`, minimal deps)
+- **Datastore:** MySQL 8 / InnoDB (ACID, row locking, crash recovery)
+- **Exactly-once:** client-supplied `Idempotency-Key`, deduplicated in the same
+  transaction as the effect (see [DESIGN.md](DESIGN.md))
+
+## Quick start
+
+```bash
+docker compose up -d --build      # starts MySQL 8 (host :3307) and the app (host :8088)
+curl -s localhost:8088/healthz    # {"status":"ok"}
+```
+
+The app waits for MySQL, creates its schema on boot, and is ready when `/healthz`
+returns 200. MySQL data lives on a named volume, so it survives restarts/crashes.
+
+## API contract
+
+All money is an integer number of **coins** (no decimals). Mutating requests
+(`credit`, `purchase`) require an `Idempotency-Key` header; sending the same key
+again replays the first response and applies the effect **once**.
+
+| Method & path | Body | Success | Notable errors |
+|---|---|---|---|
+| `POST /v1/wallets/{playerId}/credit` | `{"amount": int>0, "reason": str}` | `200` `{playerId,balance,reason}` | `400` invalid input / missing key, `422` key reuse |
+| `POST /v1/wallets/{playerId}/purchase` | `{"itemId": str, "price": int>0}` | `200` `{playerId,itemId,price,balance}` | `409` `insufficient_funds`, `400`, `422` |
+| `POST /v1/rewards/{rewardId}/claim` | `{"playerId": str}` | `200` `{playerId,rewardId,granted,balance,alreadyClaimed}` | `400` |
+| `GET /v1/wallets/{playerId}` | — | `200` `{balance,inventory,claimedRewards}` | — |
+
+Replayed (deduplicated) responses also carry the header `Idempotent-Replay: true`.
+Error bodies are `{"error":"<code>","message":"<text>", ...context}`.
+Full contract rationale, status codes, and limits are in [DESIGN.md](DESIGN.md).
+
+## Exercise it
+
+```bash
+B=http://localhost:8088
+
+# Earn 100 coins (idempotent on the key)
+curl -s -H 'Idempotency-Key: k1' -d '{"amount":100,"reason":"battle"}' $B/v1/wallets/p1/credit
+
+# Sending the SAME key again does NOT double-credit — replays the first response
+curl -si -H 'Idempotency-Key: k1' -d '{"amount":100,"reason":"battle"}' $B/v1/wallets/p1/credit | grep -i replay
+
+# Buy an item (atomic debit + grant)
+curl -s -H 'Idempotency-Key: b1' -d '{"itemId":"sword","price":30}' $B/v1/wallets/p1/purchase
+
+# Overspending is rejected cleanly with no partial effect
+curl -s -H 'Idempotency-Key: b2' -d '{"itemId":"castle","price":999999}' $B/v1/wallets/p1/purchase
+
+# Claim a one-time reward (claim-once per player)
+curl -s -d '{"playerId":"p1"}' $B/v1/rewards/welcome/claim
+
+# Read authoritative state
+curl -s $B/v1/wallets/p1
+```
+
+## Tests
+
+```bash
+# 1) Unit tests (boundary validation) — no DB needed
+go test ./internal/...
+
+# 2) Integration: concurrency + duplicates against the running stack
+docker compose up -d --build
+BASE_URL=http://localhost:8088 go test -tags=integration ./test/...
+
+# 3) Crash / durability: SIGKILL (kill -9) app + MySQL mid-flight, then prove
+#    no money/items were lost or duplicated, and SUM(ledger.delta)==balance
+./test/crash_test.sh
+```
+
+What the tests assert:
+
+- **Duplicate same-key credit (64x concurrent)** → applied exactly once.
+- **Distinct-key purchases racing one affordable balance (40x)** → exactly one
+  success, no negative balance, no double-spend.
+- **Same-key purchase (32x concurrent)** → one debit, one grant.
+- **Concurrent claim (24x)** → granted once per player.
+- **Crash test** → committed state survives `kill -9`; a request retried after the
+  crash applies once; with unique keys, replaying all keys yields `balance == count`.
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `ECONOMY_DSN` | `coin:coinpw@tcp(127.0.0.1:3306)/coinkeep?parseTime=true` | MySQL DSN (set to `db:3306` in compose) |
+| `ECONOMY_ADDR` | `:8080` | listen address |
+| `ECONOMY_REWARD_AMOUNT` | `100` | coins granted by a reward claim |
+
+## Docs
+
+- [DESIGN.md](DESIGN.md) — architecture, datastore choice, dedup strategy &
+  retention, atomicity/durability, isolation, contract details, limits.
+- [RESILIENCE.md](RESILIENCE.md) — exactly-once across a separate inventory
+  service; detecting & correcting a past double-grant bug.
+- [AI_DISCLOSURE.md](AI_DISCLOSURE.md) — honest declaration of AI-tool use.
